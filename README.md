@@ -1,59 +1,148 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Laravel Docker Boilerplate
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A clean Laravel 12 starter kit wrapped in a production-ready Docker environment. Supports dev/production mode switching out of the box.
 
-## About Laravel
+## Stack
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+| Service | Image | Port (dev) |
+|---------|-------|------------|
+| PHP-FPM | `php:8.3-fpm-alpine` | — |
+| Nginx | `nginx:alpine` | `8080` |
+| MySQL | `mysql:8.0` | `3306` |
+| Redis | `redis:7-alpine` | — |
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Getting Started
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Prerequisites
+- Docker & Docker Compose
+- Git
 
-## Learning Laravel
+### Development Setup
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+```bash
+git clone git@github.com:benben4567/laravel-docker-boilerplate.git
+cd laravel-docker-boilerplate
+./scripts/setup.sh
+```
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+App will be available at **http://localhost:8080**
 
-## Laravel Sponsors
+### Production Setup
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```bash
+cp .env.production .env   # fill in real credentials
+./scripts/setup.sh --prod
+```
 
-### Premium Partners
+Or after the first setup:
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```bash
+./scripts/prod.sh
+```
 
-## Contributing
+App will be available at **http://localhost:80**
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+---
 
-## Code of Conduct
+## Daily Development
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```bash
+./scripts/dev.sh              # start containers
+docker-compose logs -f        # stream logs
+docker-compose exec php sh    # shell into PHP container
+docker-compose down           # stop containers
+```
 
-## Security Vulnerabilities
+### Artisan
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+docker-compose exec php php artisan migrate
+docker-compose exec php php artisan tinker
+docker-compose exec php php artisan optimize:clear
+```
+
+### Tests
+
+```bash
+docker-compose exec php php artisan test
+docker-compose exec php php artisan test --filter=test_method_name
+```
+
+Tests run on SQLite in-memory (configured in `phpunit.xml`) — no DB container needed.
+
+### Code Style
+
+```bash
+docker-compose exec php ./vendor/bin/pint
+```
+
+---
+
+## Environment Files
+
+| File | Purpose |
+|------|---------|
+| `.env.docker` | Dev template — copy to `.env` for development |
+| `.env.production` | Prod template — copy to `.env` for production |
+| `.env` | Active env file (gitignored) |
+
+### Configurable Host Ports
+
+To avoid port conflicts, override these in `.env`:
+
+```bash
+APP_PORT=8081         # default: 8080
+MYSQL_HOST_PORT=3307  # default: 3306
+```
+
+---
+
+## Docker Architecture
+
+### Dev vs Production
+
+Docker Compose uses an override pattern:
+
+```
+dev   → docker-compose.yml + docker-compose.override.yml  (auto-merged)
+prod  → docker-compose.yml + docker-compose.prod.yml      (explicit)
+```
+
+| Feature | Development | Production |
+|---------|-------------|------------|
+| Build stage | `development` | `production` |
+| Code mount | bind mount | baked into image |
+| `composer install` | on container start (entrypoint) | at build time (`--no-dev`) |
+| PHP OPcache | `revalidate_freq=0` | `validate_timestamps=0` |
+| `display_errors` | On | Off |
+| MySQL port exposed | yes (`$MYSQL_HOST_PORT`) | no |
+| Redis port exposed | no | no |
+| `restart: unless-stopped` | no | yes |
+
+### Multi-Stage Dockerfile
+
+```
+base  ─┬─▶  development   (entrypoint: auto composer install)
+       └─▶  production    (COPY code + composer install --no-dev)
+```
+
+---
+
+## Database Reset
+
+```bash
+./scripts/fresh-db.sh   # drop & recreate DB, re-run migrations + seeders
+./scripts/fresh.sh      # full rebuild: down -v, rebuild images, migrate:fresh --seed
+```
+
+## Health Check
+
+```bash
+./scripts/health-check.sh   # container status, HTTP, DB and Redis connectivity
+```
+
+---
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT
